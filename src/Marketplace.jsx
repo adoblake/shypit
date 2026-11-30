@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useMarket } from "./auth";
 import { usLocations } from "./nationwide";
-import "./marketplace.css";
 const money = (cents) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     cents / 100,

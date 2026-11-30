@@ -1,6 +1,5 @@
 import Brand from "./Brand";
 import React, { useEffect, useState } from "react";
-import "./admin.css";
 const sections = {
   stats: "Overview",
   operations: "Operations",

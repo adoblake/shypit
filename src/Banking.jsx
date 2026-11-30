@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { Bank, LockKey, ArrowSquareOut } from "@phosphor-icons/react";
 import { useBanking } from "./auth";
-import "./banking.css";
 export default function Banking({ kind }) {
   const {
     bankingRequest: request,

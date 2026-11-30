@@ -41,6 +41,11 @@ create table if not exists shypit_private.market_events (
  workspace_id uuid not null references public.workspaces(id), actor uuid not null references auth.users(id),
  action text not null, created_at timestamptz not null default now()
 );
+create index if not exists market_events_listing_index on shypit_private.market_events(listing_id);
+create index if not exists market_events_workspace_index on shypit_private.market_events(workspace_id);
+create index if not exists market_events_actor_index on shypit_private.market_events(actor);
+create index if not exists market_listings_carrier_index on shypit_private.market_listings(carrier_id);
+create index if not exists market_offers_carrier_index on shypit_private.market_offers(carrier_id);
 revoke all on shypit_private.market_listings,shypit_private.market_details,shypit_private.market_offers,shypit_private.market_events from public,anon,authenticated;
 create or replace function shypit_private.market_role(p_workspace uuid,p_required text default null) returns text
 language plpgsql security definer set search_path='' as $$
