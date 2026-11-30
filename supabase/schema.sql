@@ -23,6 +23,7 @@ create table public.memberships (
  primary key (user_id,workspace_id),
  foreign key (workspace_id,role) references public.workspaces(id,kind)
 );
+create index memberships_workspace_role_index on public.memberships(workspace_id,role);
 alter table public.workspaces enable row level security;
 alter table public.workspaces force row level security;
 alter table public.memberships enable row level security;

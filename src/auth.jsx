@@ -5,8 +5,9 @@ import {
 } from "./banking-return";
 import Brand from "./Brand";
 import SessionRenewal from "./SessionRenewal";
-import Admin from "./Admin";
+import { Admin, preloadScreens } from "./screens";
 import React, {
+  Suspense,
   createContext,
   useContext,
   useEffect,
@@ -110,6 +111,8 @@ export function AuthGate({ children }) {
   const [accessMode, setAccessMode] = useState(null);
   const [signInLocked, setSignInLocked] = useState(null);
   const [accountService, setAccountService] = useState("checking");
+  // True after the first check failed: later checks keep the status box visible.
+  const [serviceProblem, setServiceProblem] = useState(false);
   const [config, setConfig] = useState(null),
     [configured, setConfigured] = useState(null),
     [stage, setStage] = useState("email"),
@@ -190,8 +193,21 @@ export function AuthGate({ children }) {
       } catch {}
     return () => controller.abort();
   }, []);
-  async function checkAccountService(currentConfig = config) {
-    if (!currentConfig) return;
+  const serviceCheck = useRef(Promise.resolve("checking"));
+  function checkAccountService(currentConfig = config) {
+    if (!currentConfig) return serviceCheck.current;
+    serviceCheck.current = runServiceCheck(currentConfig);
+    return serviceCheck.current;
+  }
+  // Resolves when the sign-in service is known to be ready or unavailable, so a
+  // submit made while the check is still running can wait for it instead of
+  // the form staying disabled.
+  async function serviceReady() {
+    if (accountService === "ready") return true;
+    if (accountService === "unavailable") return false;
+    return (await serviceCheck.current) === "ready";
+  }
+  async function runServiceCheck(currentConfig) {
     setAccountService("checking");
     try {
       const response = await fetch(
@@ -204,11 +220,15 @@ export function AuthGate({ children }) {
         },
       );
       const result = await response.json();
-      setAccountService(
-        response.ok && result.ready === true ? "ready" : "unavailable",
-      );
+      const state =
+        response.ok && result.ready === true ? "ready" : "unavailable";
+      setAccountService(state);
+      setServiceProblem(state !== "ready");
+      return state;
     } catch {
       setAccountService("unavailable");
+      setServiceProblem(true);
+      return "unavailable";
     }
   }
   useEffect(() => {
@@ -461,10 +481,14 @@ export function AuthGate({ children }) {
   }
   async function sendCode(e) {
     e.preventDefault();
-    if (busy || !configured || accountService !== "ready") return;
+    if (busy || !configured) return;
     setBusy(true);
     setError("");
     setMessage("");
+    if (!(await serviceReady())) {
+      setBusy(false);
+      return;
+    }
     try {
       await api("/auth/v1/otp", {
         method: "POST",
@@ -482,6 +506,7 @@ export function AuthGate({ children }) {
     }
   }
   async function establishSession(session, attempt) {
+    preloadScreens();
     if (!session.access_token || attempt !== epoch.current) throw Error();
     const user = await api("/auth/v1/user", { access: session.access_token });
     const members = await api(
@@ -599,10 +624,15 @@ export function AuthGate({ children }) {
   }
   async function passwordSignIn(e) {
     e.preventDefault();
-    if (busy || !configured || accountService !== "ready") return;
+    if (busy || !configured) return;
+    preloadScreens();
     setBusy(true);
     setError("");
     setMessage("");
+    if (!(await serviceReady())) {
+      setBusy(false);
+      return;
+    }
     const attempt = epoch.current;
     try {
       const session = await accountRequest(config, {
@@ -937,19 +967,28 @@ export function AuthGate({ children }) {
             </p>
           )}
           {account.role === "admin" ? (
-            <Admin
-              request={adminRequest}
-              profile={adminProfile}
-              onAccessChanged={async () => {
-                try {
-                  const p = await adminRequest("shypit_admin_profile", {});
-                  if (!p) await signOut("Your admin access changed.");
-                  else setAdminProfile(p);
-                } catch {
-                  await signOut("Please sign in again.");
-                }
-              }}
-            />
+            <Suspense
+              fallback={
+                <main id="main-content" tabIndex={-1}>
+                  <h1 className="sr-only">Platform administration</h1>
+                  <p role="status">Loading…</p>
+                </main>
+              }
+            >
+              <Admin
+                request={adminRequest}
+                profile={adminProfile}
+                onAccessChanged={async () => {
+                  try {
+                    const p = await adminRequest("shypit_admin_profile", {});
+                    if (!p) await signOut("Your admin access changed.");
+                    else setAdminProfile(p);
+                  } catch {
+                    await signOut("Please sign in again.");
+                  }
+                }}
+              />
+            </Suspense>
           ) : (
             children({ account, initialData: data, initialPage })
           )}
@@ -1027,28 +1066,31 @@ export function AuthGate({ children }) {
               </p>
             </>
           )}
-          {configured && !account && accountService !== "ready" && (
-            <div className="account-availability" role="status">
-              <strong>
-                {accountService === "checking"
-                  ? "Checking account service…"
-                  : "Account setup is not ready yet."}
-              </strong>
-              <p>
-                {accountService === "checking"
-                  ? "Please wait while we check the secure connection."
-                  : "The secure authentication service is unavailable. No setup or recovery email has been confirmed. Your administrator needs to connect the service before you can continue."}
-              </p>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => checkAccountService()}
-                disabled={accountService === "checking"}
-              >
-                Check connection again
-              </button>
-            </div>
-          )}
+          {configured &&
+            !account &&
+            serviceProblem &&
+            accountService !== "ready" && (
+              <div className="account-availability" role="status">
+                <strong>
+                  {accountService === "checking"
+                    ? "Checking account service…"
+                    : "Account setup is not ready yet."}
+                </strong>
+                <p>
+                  {accountService === "checking"
+                    ? "Please wait while we check the secure connection."
+                    : "The secure authentication service is unavailable. No setup or recovery email has been confirmed. Your administrator needs to connect the service before you can continue."}
+                </p>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => checkAccountService()}
+                  disabled={accountService === "checking"}
+                >
+                  Check connection again
+                </button>
+              </div>
+            )}
           {configured && (accessMode || recovery) ? (
             <AccountAccess
               key={accessMode || "password-link"}
@@ -1198,7 +1240,7 @@ export function AuthGate({ children }) {
                     type="submit"
                     className="primary"
                     disabled={
-                      busy || signInLocked || accountService !== "ready"
+                      busy || signInLocked || accountService === "unavailable"
                     }
                   >
                     {busy

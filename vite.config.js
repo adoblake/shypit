@@ -39,6 +39,27 @@ export default defineConfig(({ mode }) => {
             res.end(authConfig);
           });
         },
+        // Open the connection to the auth server while the app script loads,
+        // so the first sign-in and health-check requests skip DNS and TLS setup.
+        transformIndexHtml() {
+          let origin = null;
+          try {
+            origin = new URL(JSON.parse(authConfig).url).origin;
+          } catch {}
+          return origin
+            ? [
+                {
+                  tag: "link",
+                  attrs: {
+                    rel: "preconnect",
+                    href: origin,
+                    crossorigin: "anonymous",
+                  },
+                  injectTo: "head",
+                },
+              ]
+            : [];
+        },
         generateBundle() {
           this.emitFile({
             type: "asset",

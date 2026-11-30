@@ -1,4 +1,8 @@
-import { installAuthMock, signIn } from "./fixtures/auth-mock.js";
+import {
+  installAuthMock,
+  signIn,
+  passwordSignIn,
+} from "./fixtures/auth-mock.js";
 import { loads } from "./fixtures/demo-data.js";
 import { test, expect } from "@playwright/test";
 import { sampleDate } from "../src/nationwide.js";
@@ -246,4 +250,65 @@ test("mobile navigation stays on one row", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Package tracking", exact: true }),
   ).toBeVisible();
+});
+
+test("sign-in is usable while the service check is still running", async ({
+  page,
+}) => {
+  await installAuthMock(page, {
+    emailOtpEnabled: false,
+    googleEnabled: false,
+    serviceDelay: 1500,
+  });
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "Sign in", exact: true });
+  await expect(button).toBeEnabled({ timeout: 1000 });
+  await expect(page.getByText("Checking account service…")).toHaveCount(0);
+  await passwordSignIn(page);
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toBeVisible();
+});
+
+test("a submit while checking waits and stops if the service is down", async ({
+  page,
+}) => {
+  const auth = await installAuthMock(page, {
+    emailOtpEnabled: false,
+    googleEnabled: false,
+    serviceDelay: 800,
+    serviceReady: false,
+  });
+  let signInCalls = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/functions/v1/shypit-auth") && r.method() === "POST")
+      signInCalls++;
+  });
+  await page.goto("/");
+  await passwordSignIn(page);
+  await expect(page.getByText("Account setup is not ready yet.")).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  expect(signInCalls).toBe(0);
+});
+
+test("the sign-in page does not download signed-in screens", async ({
+  page,
+}) => {
+  const scripts = [];
+  page.on("request", (r) => {
+    if (r.resourceType() === "script") scripts.push(new URL(r.url()).pathname);
+  });
+  await installAuthMock(page, { emailOtpEnabled: false, googleEnabled: false });
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  for (const screen of [
+    "App.jsx",
+    "Marketplace.jsx",
+    "Tracking.jsx",
+    "Admin.jsx",
+    "Banking.jsx",
+  ])
+    expect(scripts.some((s) => s.endsWith("/" + screen))).toBe(false);
 });
