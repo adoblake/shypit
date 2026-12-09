@@ -135,7 +135,7 @@ test("an empty business workspace opens and can create its first shipment", asyn
   expect(auth.data.shipments[0].id).toMatch(/^SHP-[0-9A-F]{8}$/);
 });
 
-test("an empty carrier workspace opens practice loads without crashing", async ({
+test("a real carrier workspace has no practice tools and empty data does not crash", async ({
   page,
 }) => {
   const errors = [];
@@ -146,12 +146,16 @@ test("an empty carrier workspace opens practice loads without crashing", async (
   });
   await page.goto("/");
   await signIn(page);
-  await page
-    .getByRole("button", { name: "Practice with sample loads" })
-    .click();
   await expect(
-    page.getByRole("heading", { name: "No practice loads" }),
+    page.getByRole("navigation", { name: "Main navigation" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Practice with sample loads" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "My jobs", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Practice jobs" }),
+  ).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

@@ -39,12 +39,10 @@ test("business creates a shipment, books and retains it", async ({ page }) => {
   // A booked route becomes available to repeat.
   await expect(page.locator(".recent")).toContainText("Tempe → San Diego");
 });
-test("driver filters, accepts and completes delivery with proof", async ({
+test("carrier demo: filter, accept and complete a practice delivery with proof", async ({
   page,
 }) => {
-  await installAuthMock(page, { role: "driver" });
-  await page.goto("/");
-  await signIn(page);
+  await page.goto("/?demo=carrier");
   await page
     .getByRole("button", { name: "Practice with sample loads" })
     .click();
@@ -71,9 +69,8 @@ test("driver filters, accepts and completes delivery with proof", async ({
   await expect(page.locator(".job")).toContainText("Delivered");
   await page.getByRole("button", { name: "Earnings", exact: true }).click();
   await expect(page.locator(".earnings-summary")).toContainText("$920");
-  await expect(page.getByText("Saved securely")).toBeVisible();
+  // Demo progress survives a refresh in the same tab.
   await page.reload();
-  await signIn(page);
   await page.getByRole("button", { name: "My jobs", exact: true }).click();
   await expect(page.locator(".job")).toContainText("delivery-proof.txt");
 });

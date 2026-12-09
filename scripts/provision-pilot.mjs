@@ -1,5 +1,5 @@
 // Emits SQL for the project administrator; does not contact a service or execute it.
-import { initialShipments, loads } from "../tests/fixtures/demo-data.js";
+import { initialShipments, loads } from "../src/sample-data.js";
 const [role, email] = process.argv.slice(2);
 if (!["business", "driver"].includes(role) || !email || !email.includes("@"))
   throw Error(

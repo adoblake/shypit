@@ -16,6 +16,7 @@ export default function Tracking({
   setPackages,
   shipments,
   onFreight,
+  demo = false,
 }) {
   const [draft, setDraft] = useState(blank),
     [mode, setMode] = useState("Single package"),
@@ -124,65 +125,67 @@ export default function Tracking({
             Register, queue, and follow packages across your shipping services.
           </p>
         </div>
-        <span className="status">Manual tracking demo</span>
+        <span className="status">Manual tracking</span>
       </div>
       <datalist id="us-package-locations">
         {usLocations.map((location) => (
           <option key={location} value={location} />
         ))}
       </datalist>
-      <section className="national-intro" aria-label="Shipping test guide">
-        <p className="eyebrow">PARTNER TEST DRIVE · PACKAGES + FREIGHT</p>
-        <h2>Start in Connecticut. Ship across the U.S.</h2>
-        <p>
-          Try any U.S. origin and destination. Locations in all 50 states, DC,
-          and territories can be entered; actual carrier service is not verified
-          by this demo.
-        </p>
-        <ol>
-          <li>
-            Open the Connecticut sample or add a package using a tracking number
-            or scanner.
-          </li>
-          <li>
-            Record pickup, an in-transit location, then delivery or an
-            exception.
-          </li>
-          <li>Preview the company update and download the travel report.</li>
-          <li>
-            Switch to freight to create a pallet shipment, review a demo
-            booking, or test a driver pickup and delivery.
-          </li>
-        </ol>
-        <div className="national-actions">
-          <button
-            className="small-button"
-            onClick={() => {
-              setPackages((all) =>
-                all.some((p) => p.id === connecticutPackage.id)
-                  ? all
-                  : [connecticutPackage, ...all],
-              );
-              setSelected(connecticutPackage.id);
-              setFilter("All statuses");
-              setQuery("");
-              setCompanyView(false);
-              setMessage(
-                "Connecticut sample opened. Scroll to Package details to record its next handoff.",
-              );
-            }}
-          >
-            Open Connecticut test package
-          </button>
-          <button className="small-button" onClick={onFreight}>
-            Test freight shipping
-          </button>
-        </div>
-        <p className="muted">
-          Members of the same approved business workspace share saved records.
-          Use sample information.
-        </p>
-      </section>
+      {demo && (
+        <section className="national-intro" aria-label="Shipping test guide">
+          <p className="eyebrow">PARTNER TEST DRIVE · PACKAGES + FREIGHT</p>
+          <h2>Start in Connecticut. Ship across the U.S.</h2>
+          <p>
+            Try any U.S. origin and destination. Locations in all 50 states, DC,
+            and territories can be entered; actual carrier service is not
+            verified by this demo.
+          </p>
+          <ol>
+            <li>
+              Open the Connecticut sample or add a package using a tracking
+              number or scanner.
+            </li>
+            <li>
+              Record pickup, an in-transit location, then delivery or an
+              exception.
+            </li>
+            <li>Preview the company update and download the travel report.</li>
+            <li>
+              Switch to freight to create a pallet shipment, review a demo
+              booking, or test a driver pickup and delivery.
+            </li>
+          </ol>
+          <div className="national-actions">
+            <button
+              className="small-button"
+              onClick={() => {
+                setPackages((all) =>
+                  all.some((p) => p.id === connecticutPackage.id)
+                    ? all
+                    : [connecticutPackage, ...all],
+                );
+                setSelected(connecticutPackage.id);
+                setFilter("All statuses");
+                setQuery("");
+                setCompanyView(false);
+                setMessage(
+                  "Connecticut sample opened. Scroll to Package details to record its next handoff.",
+                );
+              }}
+            >
+              Open Connecticut test package
+            </button>
+            <button className="small-button" onClick={onFreight}>
+              Test freight shipping
+            </button>
+          </div>
+          <p className="muted">
+            Members of the same approved business workspace share saved records.
+            Use sample information.
+          </p>
+        </section>
+      )}
       <div className="tms-metrics">
         {[
           ["Total packages", packages.length],

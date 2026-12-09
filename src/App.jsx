@@ -16,7 +16,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import Brand from "./Brand";
-import { useWorkspaceField, SessionWarning } from "./auth";
+import { useWorkspaceField, SessionWarning, useDemo } from "./auth";
 import { Marketplace, Banking, Tracking } from "./screens";
 import { usLocations, nationalShipments } from "./nationwide";
 import { estimateRoute, transitLabel, SERVICE_FEE } from "./pricing";
@@ -81,6 +81,7 @@ function Route({ item }) {
 }
 export default function App({ account, initialData, initialPage }) {
   const role = account.role;
+  const demo = useDemo();
   const [listingSeed, setListingSeed] = useState(null);
   const loads = initialData.loads ?? [];
   const [page, setPage] = useState(
@@ -277,9 +278,11 @@ export default function App({ account, initialData, initialPage }) {
       <div className="demo-bar" role="region" aria-label="Pilot status">
         <Info size={16} />
         <span>
-          {["Load board", "Find loads", "My jobs"].includes(page)
-            ? "Private pilot · Member bookings · Dispatch and payments not connected"
-            : "Private pilot · Sample rates and dates · Workspace access restricted"}
+          {demo
+            ? "Demo · Sample data in this browser only · Nothing is booked, shared or charged"
+            : ["Load board", "Find loads", "My jobs"].includes(page)
+              ? "Private pilot · Member bookings · Dispatch and payments not connected"
+              : "Private pilot · Illustrative rates · Dispatch and payments not connected"}
         </span>
       </div>
       {notice && (
@@ -308,7 +311,7 @@ export default function App({ account, initialData, initialPage }) {
             key={account.workspace_id}
             account={account}
             seed={listingSeed}
-            onPractice={() => setPage("Practice loads")}
+            onPractice={demo ? () => setPage("Practice loads") : undefined}
             onJobs={() => setPage("My jobs")}
           />
         ) : page === "Package tracking" ? (
@@ -317,6 +320,7 @@ export default function App({ account, initialData, initialPage }) {
             setPackages={setPackages}
             shipments={shipments}
             onFreight={() => setPage("Shipments")}
+            demo={demo}
           />
         ) : role === "business" && page === "Shipments" ? (
           <main id="main-content" tabIndex={-1} className="workspace">
@@ -339,34 +343,36 @@ export default function App({ account, initialData, initialPage }) {
                   New shipment
                 </button>
               </div>
-              <div className="national-intro">
-                <strong>U.S. shipping review</strong>
-                <p>
-                  Create a freight shipment between any U.S. locations, or track
-                  individual packages and carrier handoffs.
-                </p>
-                <button
-                  className="small-button"
-                  onClick={() => setPage("Package tracking")}
-                >
-                  Test package shipping
-                </button>
-                <button
-                  className="small-button"
-                  onClick={() => {
-                    setShipments((all) => [
-                      ...all,
-                      ...nationalShipments.filter(
-                        (s) => !all.some((p) => p.id === s.id),
-                      ),
-                    ]);
-                    setSelected("SHP-US-CT");
-                    revealDetails();
-                  }}
-                >
-                  Explore Connecticut freight
-                </button>
-              </div>
+              {demo && (
+                <div className="national-intro">
+                  <strong>U.S. shipping review</strong>
+                  <p>
+                    Create a freight shipment between any U.S. locations, or
+                    track individual packages and carrier handoffs.
+                  </p>
+                  <button
+                    className="small-button"
+                    onClick={() => setPage("Package tracking")}
+                  >
+                    Test package shipping
+                  </button>
+                  <button
+                    className="small-button"
+                    onClick={() => {
+                      setShipments((all) => [
+                        ...all,
+                        ...nationalShipments.filter(
+                          (s) => !all.some((p) => p.id === s.id),
+                        ),
+                      ]);
+                      setSelected("SHP-US-CT");
+                      revealDetails();
+                    }}
+                  >
+                    Explore Connecticut freight
+                  </button>
+                </div>
+              )}
               <div className="shipment-table">
                 <div className="table-head">
                   <span>Route</span>
@@ -758,75 +764,80 @@ export default function App({ account, initialData, initialPage }) {
             {role === "driver" && page === "My jobs" ? (
               <>
                 <Marketplace account={account} bookingsOnly />
-                <h2>Practice jobs</h2>
-                <p className="muted">
-                  Sample pickup, proof, and earnings flows. Manage each stop
-                  when safely parked.
-                </p>
-                {!jobs.length ? (
-                  <Empty
-                    title="No practice jobs yet"
-                    text="Practice jobs and illustrative earnings are separate from your member bookings."
-                    action={() => setPage("Practice loads")}
-                    label="Explore practice loads"
-                  />
-                ) : (
-                  jobs.map((j) => (
-                    <article className="job" key={j.id}>
-                      <div className="job-heading">
-                        <div>
-                          <small>{j.id}</small>
-                          <h2>
-                            {city(j.from)} → {city(j.to)}
-                          </h2>
-                        </div>
-                        <Status value={j.status} />
-                      </div>
-                      <p>
-                        {j.equipment} · {j.pallets} pallets · {money(j.pay)}{" "}
-                        payout
-                      </p>
-                      <p>
-                        Pickup {date(j.pickup)} · {j.window} · Delivery{" "}
-                        {date(j.delivery)}
-                      </p>
-                      {j.status === "In transit" && (
-                        <label className="proof">
-                          Delivery document (filename saved to workspace; no
-                          file upload)
-                          <input
-                            type="file"
-                            accept="image/*,.pdf"
-                            onChange={(e) => {
-                              const name = e.target.files[0]?.name || "";
-                              setJobs((all) =>
-                                all.map((x) =>
-                                  x.id === j.id ? { ...x, proof: name } : x,
-                                ),
-                              );
-                            }}
-                          />
-                          {j.proof && <span>{j.proof}</span>}
-                        </label>
-                      )}
-                      {j.status !== "Delivered" ? (
-                        <button
-                          className="primary compact"
-                          disabled={j.status === "In transit" && !j.proof}
-                          onClick={() => advance(j)}
-                        >
-                          {j.status === "Accepted"
-                            ? "Confirm pickup"
-                            : "Confirm delivery"}
-                        </button>
-                      ) : (
-                        <p className="helper">
-                          <CheckCircle />
-                          Delivery recorded · {j.proof} · Payout pending (demo)
-                        </p>
-                      )}
-                    </article>
-                  ))
+                {(demo || jobs.length > 0) && (
+                  <>
+                    <h2>Practice jobs</h2>
+                    <p className="muted">
+                      Sample pickup, proof, and earnings flows. Manage each stop
+                      when safely parked.
+                    </p>
+                    {!jobs.length ? (
+                      <Empty
+                        title="No practice jobs yet"
+                        text="Practice jobs and illustrative earnings are separate from your member bookings."
+                        action={() => setPage("Practice loads")}
+                        label="Explore practice loads"
+                      />
+                    ) : (
+                      jobs.map((j) => (
+                        <article className="job" key={j.id}>
+                          <div className="job-heading">
+                            <div>
+                              <small>{j.id}</small>
+                              <h2>
+                                {city(j.from)} → {city(j.to)}
+                              </h2>
+                            </div>
+                            <Status value={j.status} />
+                          </div>
+                          <p>
+                            {j.equipment} · {j.pallets} pallets · {money(j.pay)}{" "}
+                            payout
+                          </p>
+                          <p>
+                            Pickup {date(j.pickup)} · {j.window} · Delivery{" "}
+                            {date(j.delivery)}
+                          </p>
+                          {j.status === "In transit" && (
+                            <label className="proof">
+                              Delivery document (filename saved to workspace; no
+                              file upload)
+                              <input
+                                type="file"
+                                accept="image/*,.pdf"
+                                onChange={(e) => {
+                                  const name = e.target.files[0]?.name || "";
+                                  setJobs((all) =>
+                                    all.map((x) =>
+                                      x.id === j.id ? { ...x, proof: name } : x,
+                                    ),
+                                  );
+                                }}
+                              />
+                              {j.proof && <span>{j.proof}</span>}
+                            </label>
+                          )}
+                          {j.status !== "Delivered" ? (
+                            <button
+                              className="primary compact"
+                              disabled={j.status === "In transit" && !j.proof}
+                              onClick={() => advance(j)}
+                            >
+                              {j.status === "Accepted"
+                                ? "Confirm pickup"
+                                : "Confirm delivery"}
+                            </button>
+                          ) : (
+                            <p className="helper">
+                              <CheckCircle />
+                              Delivery recorded · {j.proof} · Payout pending
+                              (demo)
+                            </p>
+                          )}
+                        </article>
+                      ))
+                    )}
+                  </>
                 )}
               </>
             ) : page === "Earnings" ? (
@@ -836,11 +847,24 @@ export default function App({ account, initialData, initialPage }) {
                 <p className="muted">
                   Illustrative ledger. No real payments are processed.
                 </p>
-                <Suspense
-                  fallback={<p role="status">Loading payment account…</p>}
-                >
-                  <Banking kind="driver" />
-                </Suspense>
+                {demo ? (
+                  <div className="billing-plan">
+                    <Wallet size={32} />
+                    <div>
+                      <h2>Bank account setup</h2>
+                      <p>
+                        Real accounts connect a bank through Stripe’s secure
+                        page. It isn’t available in the demo.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <Suspense
+                    fallback={<p role="status">Loading payment account…</p>}
+                  >
+                    <Banking kind="driver" />
+                  </Suspense>
+                )}
                 <div className="earnings-summary">
                   <Wallet size={32} />
                   <div>
@@ -894,7 +918,8 @@ export default function App({ account, initialData, initialPage }) {
                   </div>
                 ))}
                 <p className="helper">
-                  Do not upload sensitive documents to this demo.
+                  Document upload is not available yet. Don’t send sensitive
+                  documents by email or chat.
                 </p>
               </>
             ) : page === "Network" ? (
@@ -902,24 +927,37 @@ export default function App({ account, initialData, initialPage }) {
                 <p className="eyebrow">PEOPLE BEHIND THE MILES</p>
                 <h1>Your carrier network.</h1>
                 <p className="muted">
-                  Sample carrier profiles. Verification and dispatch
-                  integrations are not connected.
+                  {demo
+                    ? "Sample carrier profiles. Verification and dispatch integrations are not connected."
+                    : "Carriers you book through the load board will appear here."}
                 </p>
-                {["Desert West Transport", "Sonoran Freight Co."].map(
-                  (name, i) => (
-                    <article className="document" key={name}>
-                      <Truck size={32} />
-                      <div>
-                        <h2>{name}</h2>
-                        <p>
-                          {i ? "Southwest regional" : "Arizona & California"} ·
-                          Dry van
-                        </p>
-                        <small>Sample profile · Verification pending</small>
-                      </div>
-                    </article>
-                  ),
+                {!demo && (
+                  <Empty
+                    title="No carriers yet"
+                    text="Post a shipment on the load board and confirm a carrier's quote to start your network."
+                    action={() => {
+                      setListingSeed(null);
+                      setPage("Load board");
+                    }}
+                    label="Open the load board"
+                  />
                 )}
+                {demo &&
+                  ["Desert West Transport", "Sonoran Freight Co."].map(
+                    (name, i) => (
+                      <article className="document" key={name}>
+                        <Truck size={32} />
+                        <div>
+                          <h2>{name}</h2>
+                          <p>
+                            {i ? "Southwest regional" : "Arizona & California"}{" "}
+                            · Dry van
+                          </p>
+                          <small>Sample profile · Verification pending</small>
+                        </div>
+                      </article>
+                    ),
+                  )}
               </>
             ) : (
               <>
@@ -932,18 +970,31 @@ export default function App({ account, initialData, initialPage }) {
                 <div className="billing-plan">
                   <Buildings size={32} />
                   <div>
-                    <h2>Business · Demo plan</h2>
+                    <h2>Business · {demo ? "Demo plan" : "Pilot plan"}</h2>
                     <p>
                       Shipment workspace, carrier network, and team visibility.
                     </p>
                     <strong>Subscription pricing to be determined</strong>
                   </div>
                 </div>
-                <Suspense
-                  fallback={<p role="status">Loading payment account…</p>}
-                >
-                  <Banking kind="business" />
-                </Suspense>
+                {demo ? (
+                  <div className="billing-plan">
+                    <Wallet size={32} />
+                    <div>
+                      <h2>Bank account setup</h2>
+                      <p>
+                        Real accounts connect a bank through Stripe’s secure
+                        page. It isn’t available in the demo.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <Suspense
+                    fallback={<p role="status">Loading payment account…</p>}
+                  >
+                    <Banking kind="business" />
+                  </Suspense>
+                )}
                 <h2>Shipment activity</h2>
                 {shipments
                   .filter((s) => s.status !== "Ready to book")
@@ -968,7 +1019,7 @@ export default function App({ account, initialData, initialPage }) {
       </Suspense>
       <footer>
         <Brand /> <span>Better together. Mile after mile.</span>
-        <span>Private workspace</span>
+        <span>{demo ? "Demo workspace" : "Private workspace"}</span>
       </footer>
       {modal && (
         <div

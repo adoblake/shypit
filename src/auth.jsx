@@ -20,11 +20,16 @@ import {
   SignOut,
   ShieldCheck,
 } from "@phosphor-icons/react";
+import DemoWorkspace, { demoRoleFromUrl, setDemoUrl } from "./Demo";
 import AccountAccess, {
   accountRequest,
   readRecoveryLink,
 } from "./AccountAccess";
-const Workspace = createContext(null);
+export const Workspace = createContext(null);
+// True inside the public demo, which runs on sample data in the browser only.
+export function useDemo() {
+  return useContext(Workspace)?.demo === true;
+}
 export function SessionWarning() {
   const { session } = useContext(Workspace);
   return (
@@ -111,6 +116,11 @@ export function AuthGate({ children }) {
   const [accessMode, setAccessMode] = useState(null);
   const [signInLocked, setSignInLocked] = useState(null);
   const [accountService, setAccountService] = useState("checking");
+  const [demoRole, setDemoRole] = useState(demoRoleFromUrl);
+  function openDemo(role) {
+    setDemoUrl(role);
+    setDemoRole(role);
+  }
   // True after the first check failed: later checks keep the status box visible.
   const [serviceProblem, setServiceProblem] = useState(false);
   const [config, setConfig] = useState(null),
@@ -158,6 +168,7 @@ export function AuthGate({ children }) {
   }, [account]);
   const firstAuthView = useRef(true);
   useEffect(() => {
+    if (demoRole) return;
     if (!account)
       document.title = `${recovery ? "Choose your password" : accessMode === "email-help" ? "Account email help" : accessMode === "setup" ? "Create your password" : accessMode === "reset" ? "Reset your password" : pendingUser ? "Choose your workspace" : loginKind === "admin" ? "Admin sign-in" : "Sign in"} | Shypit`;
     if (firstAuthView.current) {
@@ -165,7 +176,7 @@ export function AuthGate({ children }) {
       return;
     }
     if (!account) document.querySelector(".auth-form h1")?.focus();
-  }, [accessMode, recovery, pendingUser, loginKind, account]);
+  }, [accessMode, recovery, pendingUser, loginKind, account, demoRole]);
   useEffect(() => {
     const controller = new AbortController();
     fetch(new URL("auth-config.json", document.baseURI), {
@@ -232,8 +243,9 @@ export function AuthGate({ children }) {
     }
   }
   useEffect(() => {
-    if (config) checkAccountService(config);
-  }, [config]);
+    // Demo visitors never sign in, so don't wake the auth service for them.
+    if (config && !demoRole) checkAccountService(config);
+  }, [config, demoRole]);
   async function api(
     path,
     { method = "GET", body, access = token.current, signal } = {},
@@ -889,6 +901,20 @@ export function AuthGate({ children }) {
   async function adminRequest(name, body) {
     return api("/rest/v1/rpc/" + name, { method: "POST", body });
   }
+  if (demoRole && !account)
+    return (
+      <DemoWorkspace
+        key={demoRole}
+        role={demoRole}
+        onSwitch={openDemo}
+        onExit={() => {
+          setDemoUrl(null);
+          setDemoRole(null);
+        }}
+      >
+        {children}
+      </DemoWorkspace>
+    );
   if (account && data)
     return (
       <Workspace.Provider
@@ -1019,13 +1045,13 @@ export function AuthGate({ children }) {
             with trust.
           </p>
           <p>
-            A private workspace for your shipping team and the carriers who keep
-            it moving.
+            One workspace for shipping teams and the carriers who keep them
+            moving: post loads, compare quotes, book and track.
           </p>
         </div>
         <span>
           <ShieldCheck />
-          Invitation-only access
+          Try it free · no account needed for the demo
         </span>
       </section>
       <section className="auth-form-panel" id="main-content" tabIndex={-1}>
@@ -1066,6 +1092,36 @@ export function AuthGate({ children }) {
               </p>
             </>
           )}
+          {!(accessMode || recovery) &&
+            !pendingUser &&
+            loginKind !== "admin" && (
+              <section
+                className="demo-entry"
+                aria-labelledby="demo-entry-title"
+              >
+                <h2 id="demo-entry-title">New to Shypit? Try the demo.</h2>
+                <p>
+                  Explore with sample data. No account needed; nothing is shared
+                  or charged.
+                </p>
+                <div className="demo-entry-actions">
+                  <button
+                    type="button"
+                    className="small-button"
+                    onClick={() => openDemo("business")}
+                  >
+                    I ship freight
+                  </button>
+                  <button
+                    type="button"
+                    className="small-button"
+                    onClick={() => openDemo("carrier")}
+                  >
+                    I haul freight
+                  </button>
+                </div>
+              </section>
+            )}
           {configured &&
             !account &&
             serviceProblem &&
@@ -1379,11 +1435,11 @@ export function AuthGate({ children }) {
           {!configured && message && <p role="status">{message}</p>}
           <p className="auth-note">
             <span className="auth-desktop-copy">
-              No account? Ask your organization administrator for an invitation.
-              Workspace access requires an invitation.
+              Members sign in here. Need a real account? Ask a Shypit
+              administrator for an invitation.
             </span>
             <span className="auth-mobile-copy">
-              Need access? Ask your administrator.
+              Need an account? Ask a Shypit administrator.
             </span>
           </p>
           <p className="auth-note">

@@ -1,6 +1,6 @@
 // Outputs SQL for an administrator. Never accepts passwords or connects to a database.
 import { readFile } from "node:fs/promises";
-import { initialShipments, loads } from "../tests/fixtures/demo-data.js";
+import { initialShipments, loads } from "../src/sample-data.js";
 const [ownerEmail, ronaldEmail, mode = "--fresh", format] =
   process.argv.slice(2);
 const hashed = format === "--hashed";

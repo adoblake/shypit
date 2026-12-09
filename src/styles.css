@@ -1711,3 +1711,38 @@ body {
     font-size: 13px;
   }
 }
+.demo-entry {
+  margin: 24px 0 28px;
+  padding: 18px 20px;
+  border: 1px solid #b9dcd4;
+  border-radius: 14px;
+  background: var(--pale-teal);
+}
+.demo-entry h2 {
+  font-size: 18px;
+  margin: 0 0 6px;
+}
+.demo-entry p {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: #254b46;
+}
+.demo-entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.demo-strip {
+  background: #fff4dc;
+  color: #5b4413;
+  flex-wrap: wrap;
+}
+.demo-strip button {
+  color: #5b4413;
+}
+.demo-strip > span:first-child + button {
+  margin-left: auto;
+}
+.demo-strip button + button {
+  margin-left: 0;
+}

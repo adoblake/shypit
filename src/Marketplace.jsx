@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useMarket } from "./auth";
+import { useMarket, useDemo } from "./auth";
 import { usLocations } from "./nationwide";
 const money = (cents) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -22,6 +22,7 @@ export default function Marketplace({
   seed = null,
 }) {
   const request = useMarket();
+  const demo = useDemo();
   const business = account.role === "business";
   const [listings, setListings] = useState([]),
     [loading, setLoading] = useState(true),
@@ -203,9 +204,9 @@ export default function Marketplace({
         </div>
       </div>
       <p className="market-pilot">
-        Invitation-only pilot. Requests and bookings are saved here; payments,
-        GPS, and live dispatch are not connected. Confirm carrier credentials
-        and shipment terms before moving freight.
+        {demo
+          ? "Demo board with sample businesses and carriers. Post, quote and book freely: everything stays in this browser tab, and switching sides lets you see both ends of a booking."
+          : "Invitation-only pilot. Requests and bookings are saved here; payments, GPS, and live dispatch are not connected. Confirm carrier credentials and shipment terms before moving freight."}
       </p>
       {notice && (
         <p role="status" className="market-notice">

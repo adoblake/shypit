@@ -81,12 +81,10 @@ test("bulk intake accepts valid rows and reports duplicate and invalid rows", as
   await expect(page.getByText("No packages match this view.")).toBeVisible();
 });
 
-test("partner link supports Connecticut packages and nationwide freight", async ({
+test("partner demo link supports Connecticut packages and nationwide freight", async ({
   page,
 }) => {
-  await installAuthMock(page);
-  await page.goto("/?view=tracking");
-  await signIn(page);
+  await page.goto("/?demo=business&view=tracking");
   await expect(
     page.getByRole("heading", {
       name: "Start in Connecticut. Ship across the U.S.",
