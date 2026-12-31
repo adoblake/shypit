@@ -316,3 +316,17 @@ test("the sign-in page does not download signed-in screens", async ({
   ])
     expect(scripts.some((s) => s.endsWith("/" + screen))).toBe(false);
 });
+
+test("a workspace screen that fails to load shows a reload option, not a blank page", async ({
+  page,
+}) => {
+  await installAuthMock(page, { emailOtpEnabled: false, googleEnabled: false });
+  // Simulates a tab opened before a deploy asking for a screen file that is gone.
+  await page.route(/\/src\/App\.jsx/, (route) => route.abort());
+  await page.goto("/");
+  await passwordSignIn(page);
+  await expect(
+    page.getByRole("heading", { name: "Shypit couldn’t finish loading" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reload page" })).toBeVisible();
+});

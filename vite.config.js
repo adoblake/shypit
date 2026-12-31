@@ -1,5 +1,5 @@
 import { defineConfig, loadEnv } from "vite";
-import publicAuth from "./config/public-auth.json";
+import publicAuth from "./config/public-auth.json" with { type: "json" };
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), "VITE_"), ...process.env };
   const key = env.VITE_SUPABASE_PUBLISHABLE_KEY || publicAuth.publicKey;
