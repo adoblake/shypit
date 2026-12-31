@@ -137,11 +137,6 @@ test("carrier load board, jobs, earnings and document views pass accessibility c
     },
   });
   await accessible(page, info, "member loads");
-  await page
-    .getByRole("button", { name: "Practice with sample loads" })
-    .click();
-  await accessible(page, info, "practice loads");
-  await reflow(page);
   for (const name of ["My jobs", "Earnings", "Documents"]) {
     await page.getByRole("button", { name, exact: true }).click();
     await accessible(page, info, name);
@@ -352,4 +347,32 @@ test("shipment modal exposes the timeout warning and resumes its draft after a l
   await expect(
     page.getByRole("dialog", { name: "New shipment" }),
   ).toBeVisible();
+});
+
+test("public demo sign-in entry, both demo sides and practice loads pass accessibility checks", async ({
+  page,
+}, info) => {
+  await installAuthMock(page, { emailOtpEnabled: false, googleEnabled: false });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "New to Shypit? Try the demo." }),
+  ).toBeVisible();
+  await accessible(page, info, "sign-in with demo entry");
+  await page.getByRole("button", { name: "I haul freight" }).click();
+  await expect(
+    page.getByRole("region", { name: "Demo", exact: true }),
+  ).toBeVisible();
+  await accessible(page, info, "carrier demo board");
+  await page
+    .getByRole("button", { name: "Practice with sample loads" })
+    .click();
+  await accessible(page, info, "practice loads");
+  await reflow(page);
+  await page.setViewportSize(info.project.use.viewport);
+  await page.getByRole("button", { name: "Try the business side" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Keep your freight moving." }),
+  ).toBeVisible();
+  await accessible(page, info, "business demo shipments");
+  await reflow(page);
 });

@@ -1,5 +1,5 @@
 import { defineConfig, loadEnv } from "vite";
-import publicAuth from "./config/public-auth.json";
+import publicAuth from "./config/public-auth.json" with { type: "json" };
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), "VITE_"), ...process.env };
   const key = env.VITE_SUPABASE_PUBLISHABLE_KEY || publicAuth.publicKey;
@@ -38,6 +38,27 @@ export default defineConfig(({ mode }) => {
             res.setHeader("Cache-Control", "no-store");
             res.end(authConfig);
           });
+        },
+        // Open the connection to the auth server while the app script loads,
+        // so the first sign-in and health-check requests skip DNS and TLS setup.
+        transformIndexHtml() {
+          let origin = null;
+          try {
+            origin = new URL(JSON.parse(authConfig).url).origin;
+          } catch {}
+          return origin
+            ? [
+                {
+                  tag: "link",
+                  attrs: {
+                    rel: "preconnect",
+                    href: origin,
+                    crossorigin: "anonymous",
+                  },
+                  injectTo: "head",
+                },
+              ]
+            : [];
         },
         generateBundle() {
           this.emitFile({

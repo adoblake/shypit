@@ -113,11 +113,14 @@ export async function installAuthMock(page, options = {}) {
         });
       return route.fulfill({ status: 204 });
     }
-    if (path === "/functions/v1/shypit-auth/health")
+    if (path === "/functions/v1/shypit-auth/health") {
+      if (state.serviceDelay)
+        await new Promise((resolve) => setTimeout(resolve, state.serviceDelay));
       return route.fulfill({
         status: state.serviceReady ? 200 : 503,
         json: { ready: state.serviceReady },
       });
+    }
     if (path === "/functions/v1/shypit-auth") {
       const input = request.postDataJSON();
       state.authFailures ??= 0;

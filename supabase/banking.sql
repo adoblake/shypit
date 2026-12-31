@@ -21,6 +21,8 @@ create table if not exists shypit_private.banking_audit (
  mode text not null check(mode in ('test','live')),
  created_at timestamptz not null default now()
 );
+create index if not exists banking_audit_workspace_index on shypit_private.banking_audit(workspace_id);
+create index if not exists banking_audit_actor_index on shypit_private.banking_audit(actor);
 revoke all on shypit_private.finance_managers,shypit_private.banking_accounts,shypit_private.banking_audit from public,anon,authenticated;
 create or replace function public.shypit_banking_access(p_workspace uuid,p_manage boolean default false) returns jsonb
 language plpgsql stable security definer set search_path='' as $$

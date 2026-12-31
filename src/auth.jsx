@@ -5,8 +5,9 @@ import {
 } from "./banking-return";
 import Brand from "./Brand";
 import SessionRenewal from "./SessionRenewal";
-import Admin from "./Admin";
+import { Admin, preloadScreens } from "./screens";
 import React, {
+  Suspense,
   createContext,
   useContext,
   useEffect,
@@ -19,11 +20,16 @@ import {
   SignOut,
   ShieldCheck,
 } from "@phosphor-icons/react";
+import DemoWorkspace, { demoRoleFromUrl, setDemoUrl } from "./Demo";
 import AccountAccess, {
   accountRequest,
   readRecoveryLink,
 } from "./AccountAccess";
-const Workspace = createContext(null);
+export const Workspace = createContext(null);
+// True inside the public demo, which runs on sample data in the browser only.
+export function useDemo() {
+  return useContext(Workspace)?.demo === true;
+}
 export function SessionWarning() {
   const { session } = useContext(Workspace);
   return (
@@ -92,9 +98,7 @@ function validData(d) {
   return (
     d &&
     Array.isArray(d.shipments) &&
-    d.shipments.length > 0 &&
     Array.isArray(d.loads) &&
-    d.loads.length > 0 &&
     Array.isArray(d.jobs) &&
     (!Object.hasOwn(d, "packages") || Array.isArray(d.packages))
   );
@@ -112,6 +116,13 @@ export function AuthGate({ children }) {
   const [accessMode, setAccessMode] = useState(null);
   const [signInLocked, setSignInLocked] = useState(null);
   const [accountService, setAccountService] = useState("checking");
+  const [demoRole, setDemoRole] = useState(demoRoleFromUrl);
+  function openDemo(role) {
+    setDemoUrl(role);
+    setDemoRole(role);
+  }
+  // True after the first check failed: later checks keep the status box visible.
+  const [serviceProblem, setServiceProblem] = useState(false);
   const [config, setConfig] = useState(null),
     [configured, setConfigured] = useState(null),
     [stage, setStage] = useState("email"),
@@ -149,6 +160,7 @@ export function AuthGate({ children }) {
     queue = useRef(Promise.resolve()),
     revision = useRef(0),
     serverData = useRef(null),
+    pendingSaves = useRef(0),
     epoch = useRef(0),
     expires = useRef(0);
   useEffect(() => {
@@ -156,6 +168,7 @@ export function AuthGate({ children }) {
   }, [account]);
   const firstAuthView = useRef(true);
   useEffect(() => {
+    if (demoRole) return;
     if (!account)
       document.title = `${recovery ? "Choose your password" : accessMode === "email-help" ? "Account email help" : accessMode === "setup" ? "Create your password" : accessMode === "reset" ? "Reset your password" : pendingUser ? "Choose your workspace" : loginKind === "admin" ? "Admin sign-in" : "Sign in"} | Shypit`;
     if (firstAuthView.current) {
@@ -163,7 +176,7 @@ export function AuthGate({ children }) {
       return;
     }
     if (!account) document.querySelector(".auth-form h1")?.focus();
-  }, [accessMode, recovery, pendingUser, loginKind, account]);
+  }, [accessMode, recovery, pendingUser, loginKind, account, demoRole]);
   useEffect(() => {
     const controller = new AbortController();
     fetch(new URL("auth-config.json", document.baseURI), {
@@ -191,8 +204,21 @@ export function AuthGate({ children }) {
       } catch {}
     return () => controller.abort();
   }, []);
-  async function checkAccountService(currentConfig = config) {
-    if (!currentConfig) return;
+  const serviceCheck = useRef(Promise.resolve("checking"));
+  function checkAccountService(currentConfig = config) {
+    if (!currentConfig) return serviceCheck.current;
+    serviceCheck.current = runServiceCheck(currentConfig);
+    return serviceCheck.current;
+  }
+  // Resolves when the sign-in service is known to be ready or unavailable, so a
+  // submit made while the check is still running can wait for it instead of
+  // the form staying disabled.
+  async function serviceReady() {
+    if (accountService === "ready") return true;
+    if (accountService === "unavailable") return false;
+    return (await serviceCheck.current) === "ready";
+  }
+  async function runServiceCheck(currentConfig) {
     setAccountService("checking");
     try {
       const response = await fetch(
@@ -205,16 +231,21 @@ export function AuthGate({ children }) {
         },
       );
       const result = await response.json();
-      setAccountService(
-        response.ok && result.ready === true ? "ready" : "unavailable",
-      );
+      const state =
+        response.ok && result.ready === true ? "ready" : "unavailable";
+      setAccountService(state);
+      setServiceProblem(state !== "ready");
+      return state;
     } catch {
       setAccountService("unavailable");
+      setServiceProblem(true);
+      return "unavailable";
     }
   }
   useEffect(() => {
-    if (config) checkAccountService(config);
-  }, [config]);
+    // Demo visitors never sign in, so don't wake the auth service for them.
+    if (config && !demoRole) checkAccountService(config);
+  }, [config, demoRole]);
   async function api(
     path,
     { method = "GET", body, access = token.current, signal } = {},
@@ -260,6 +291,7 @@ export function AuthGate({ children }) {
     setError("");
     setSaveState("");
     queue.current = Promise.resolve();
+    pendingSaves.current = 0;
   }
   async function signOut(reason = "You have been signed out.") {
     const access = token.current;
@@ -461,10 +493,14 @@ export function AuthGate({ children }) {
   }
   async function sendCode(e) {
     e.preventDefault();
-    if (busy || !configured || accountService !== "ready") return;
+    if (busy || !configured) return;
     setBusy(true);
     setError("");
     setMessage("");
+    if (!(await serviceReady())) {
+      setBusy(false);
+      return;
+    }
     try {
       await api("/auth/v1/otp", {
         method: "POST",
@@ -482,6 +518,7 @@ export function AuthGate({ children }) {
     }
   }
   async function establishSession(session, attempt) {
+    preloadScreens();
     if (!session.access_token || attempt !== epoch.current) throw Error();
     const user = await api("/auth/v1/user", { access: session.access_token });
     const members = await api(
@@ -599,10 +636,15 @@ export function AuthGate({ children }) {
   }
   async function passwordSignIn(e) {
     e.preventDefault();
-    if (busy || !configured || accountService !== "ready") return;
+    if (busy || !configured) return;
+    preloadScreens();
     setBusy(true);
     setError("");
     setMessage("");
+    if (!(await serviceReady())) {
+      setBusy(false);
+      return;
+    }
     const attempt = epoch.current;
     try {
       const session = await accountRequest(config, {
@@ -743,33 +785,67 @@ export function AuthGate({ children }) {
       )
       .finally(() => setBusy(false));
   }, [config]);
+  async function fetchWorkspace(workspaceId) {
+    const rows = await api(
+      "/rest/v1/workspaces?select=id,data,revision&id=eq." +
+        encodeURIComponent(workspaceId),
+    );
+    if (!rows || rows.length !== 1 || !validData(rows[0].data)) throw Error();
+    return rows[0];
+  }
   function update(field, updater) {
     const owner = accountRef.current;
     if (!owner || !["shipments", "jobs", "packages"].includes(field)) return;
-    const next =
-      typeof updater === "function" ? updater(data[field] ?? []) : updater;
-    setData((current) => ({ ...current, [field]: next }));
+    const apply = (list) =>
+      typeof updater === "function" ? updater(list ?? []) : updater;
+    // Optimistic local change, built on the latest local state (not a stale render).
+    setData((current) => ({ ...current, [field]: apply(current?.[field]) }));
     setSaveState("Saving…");
+    pendingSaves.current++;
     const requestEpoch = epoch.current;
     queue.current = queue.current
       .then(async () => {
+        // Each save applies its change to the last known server copy. If someone
+        // else saved in between (revision mismatch), reload and re-apply rather
+        // than discarding the user's work.
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (requestEpoch !== epoch.current) return;
+          const merged = {
+            ...serverData.current,
+            [field]: apply(serverData.current?.[field]),
+          };
+          const rows = await api(
+            "/rest/v1/workspaces?id=eq." +
+              encodeURIComponent(owner.workspace_id) +
+              "&revision=eq." +
+              revision.current,
+            { method: "PATCH", body: { data: merged } },
+          );
+          if (requestEpoch !== epoch.current) return;
+          if (rows && rows.length === 1) {
+            serverData.current = rows[0].data;
+            revision.current = rows[0].revision;
+            return;
+          }
+          const fresh = await fetchWorkspace(owner.workspace_id);
+          if (requestEpoch !== epoch.current) return;
+          serverData.current = fresh.data;
+          revision.current = fresh.revision;
+        }
+        throw Error("Save conflict");
+      })
+      .then(() => {
         if (requestEpoch !== epoch.current) return;
-        const merged = { ...serverData.current, [field]: next };
-        const rows = await api(
-          "/rest/v1/workspaces?id=eq." +
-            encodeURIComponent(owner.workspace_id) +
-            "&revision=eq." +
-            revision.current,
-          { method: "PATCH", body: { data: merged } },
-        );
-        if (requestEpoch !== epoch.current) return;
-        if (!rows || rows.length !== 1) throw Error();
-        serverData.current = rows[0].data;
-        revision.current = rows[0].revision;
-        setSaveState("Saved securely");
+        pendingSaves.current--;
+        if (pendingSaves.current === 0) {
+          // Nothing else queued: show the saved copy, including teammates' changes.
+          setData(serverData.current);
+          setSaveState("Saved securely");
+        }
       })
       .catch(() => {
         if (requestEpoch === epoch.current) {
+          pendingSaves.current = 0;
           signOut(
             "Your changes could not be saved. Sign in to reload the workspace before trying again.",
           );
@@ -825,6 +901,20 @@ export function AuthGate({ children }) {
   async function adminRequest(name, body) {
     return api("/rest/v1/rpc/" + name, { method: "POST", body });
   }
+  if (demoRole && !account)
+    return (
+      <DemoWorkspace
+        key={demoRole}
+        role={demoRole}
+        onSwitch={openDemo}
+        onExit={() => {
+          setDemoUrl(null);
+          setDemoRole(null);
+        }}
+      >
+        {children}
+      </DemoWorkspace>
+    );
   if (account && data)
     return (
       <Workspace.Provider
@@ -903,19 +993,28 @@ export function AuthGate({ children }) {
             </p>
           )}
           {account.role === "admin" ? (
-            <Admin
-              request={adminRequest}
-              profile={adminProfile}
-              onAccessChanged={async () => {
-                try {
-                  const p = await adminRequest("shypit_admin_profile", {});
-                  if (!p) await signOut("Your admin access changed.");
-                  else setAdminProfile(p);
-                } catch {
-                  await signOut("Please sign in again.");
-                }
-              }}
-            />
+            <Suspense
+              fallback={
+                <main id="main-content" tabIndex={-1}>
+                  <h1 className="sr-only">Platform administration</h1>
+                  <p role="status">Loading…</p>
+                </main>
+              }
+            >
+              <Admin
+                request={adminRequest}
+                profile={adminProfile}
+                onAccessChanged={async () => {
+                  try {
+                    const p = await adminRequest("shypit_admin_profile", {});
+                    if (!p) await signOut("Your admin access changed.");
+                    else setAdminProfile(p);
+                  } catch {
+                    await signOut("Please sign in again.");
+                  }
+                }}
+              />
+            </Suspense>
           ) : (
             children({ account, initialData: data, initialPage })
           )}
@@ -946,13 +1045,13 @@ export function AuthGate({ children }) {
             with trust.
           </p>
           <p>
-            A private workspace for your shipping team and the carriers who keep
-            it moving.
+            One workspace for shipping teams and the carriers who keep them
+            moving: post loads, compare quotes, book and track.
           </p>
         </div>
         <span>
           <ShieldCheck />
-          Invitation-only access
+          Try it free · no account needed for the demo
         </span>
       </section>
       <section className="auth-form-panel" id="main-content" tabIndex={-1}>
@@ -993,28 +1092,61 @@ export function AuthGate({ children }) {
               </p>
             </>
           )}
-          {configured && !account && accountService !== "ready" && (
-            <div className="account-availability" role="status">
-              <strong>
-                {accountService === "checking"
-                  ? "Checking account service…"
-                  : "Account setup is not ready yet."}
-              </strong>
-              <p>
-                {accountService === "checking"
-                  ? "Please wait while we check the secure connection."
-                  : "The secure authentication service is unavailable. No setup or recovery email has been confirmed. Your administrator needs to connect the service before you can continue."}
-              </p>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => checkAccountService()}
-                disabled={accountService === "checking"}
+          {!(accessMode || recovery) &&
+            !pendingUser &&
+            loginKind !== "admin" && (
+              <section
+                className="demo-entry"
+                aria-labelledby="demo-entry-title"
               >
-                Check connection again
-              </button>
-            </div>
-          )}
+                <h2 id="demo-entry-title">New to Shypit? Try the demo.</h2>
+                <p>
+                  Explore with sample data. No account needed; nothing is shared
+                  or charged.
+                </p>
+                <div className="demo-entry-actions">
+                  <button
+                    type="button"
+                    className="small-button"
+                    onClick={() => openDemo("business")}
+                  >
+                    I ship freight
+                  </button>
+                  <button
+                    type="button"
+                    className="small-button"
+                    onClick={() => openDemo("carrier")}
+                  >
+                    I haul freight
+                  </button>
+                </div>
+              </section>
+            )}
+          {configured &&
+            !account &&
+            serviceProblem &&
+            accountService !== "ready" && (
+              <div className="account-availability" role="status">
+                <strong>
+                  {accountService === "checking"
+                    ? "Checking account service…"
+                    : "Account setup is not ready yet."}
+                </strong>
+                <p>
+                  {accountService === "checking"
+                    ? "Please wait while we check the secure connection."
+                    : "The secure authentication service is unavailable. No setup or recovery email has been confirmed. Your administrator needs to connect the service before you can continue."}
+                </p>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => checkAccountService()}
+                  disabled={accountService === "checking"}
+                >
+                  Check connection again
+                </button>
+              </div>
+            )}
           {configured && (accessMode || recovery) ? (
             <AccountAccess
               key={accessMode || "password-link"}
@@ -1164,7 +1296,7 @@ export function AuthGate({ children }) {
                     type="submit"
                     className="primary"
                     disabled={
-                      busy || signInLocked || accountService !== "ready"
+                      busy || signInLocked || accountService === "unavailable"
                     }
                   >
                     {busy
@@ -1303,11 +1435,11 @@ export function AuthGate({ children }) {
           {!configured && message && <p role="status">{message}</p>}
           <p className="auth-note">
             <span className="auth-desktop-copy">
-              No account? Ask your organization administrator for an invitation.
-              Workspace access requires an invitation.
+              Members sign in here. Need a real account? Ask a Shypit
+              administrator for an invitation.
             </span>
             <span className="auth-mobile-copy">
-              Need access? Ask your administrator.
+              Need an account? Ask a Shypit administrator.
             </span>
           </p>
           <p className="auth-note">

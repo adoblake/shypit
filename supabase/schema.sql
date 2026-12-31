@@ -9,8 +9,8 @@ create table public.workspaces (
  revision bigint not null default 0,
  constraint valid_workspace_data check (
   jsonb_typeof(data) = 'object' and data ?& array['shipments','loads','jobs'] and
-  jsonb_typeof(data->'shipments') = 'array' and jsonb_array_length(data->'shipments') > 0 and
-  jsonb_typeof(data->'loads') = 'array' and jsonb_array_length(data->'loads') > 0 and
+  jsonb_typeof(data->'shipments') = 'array' and
+  jsonb_typeof(data->'loads') = 'array' and
   jsonb_typeof(data->'jobs') = 'array' and (not (data ? 'packages') or jsonb_typeof(data->'packages') = 'array')
  )
 );
@@ -23,6 +23,7 @@ create table public.memberships (
  primary key (user_id,workspace_id),
  foreign key (workspace_id,role) references public.workspaces(id,kind)
 );
+create index memberships_workspace_role_index on public.memberships(workspace_id,role);
 alter table public.workspaces enable row level security;
 alter table public.workspaces force row level security;
 alter table public.memberships enable row level security;

@@ -21,6 +21,8 @@ create table if not exists shypit_private.preview_invitations (
  email_key text not null,workspace_id uuid not null references public.workspaces(id),role text not null check(role in ('business','driver')),display_name text not null,active boolean not null default true,
  primary key(email_key,workspace_id),foreign key(workspace_id,role) references public.workspaces(id,kind)
 );
+create index if not exists session_permits_user_index on shypit_private.session_permits(user_id);
+create index if not exists preview_invitations_workspace_role_index on shypit_private.preview_invitations(workspace_id,role);
 create table if not exists shypit_private.access_help (
  id uuid primary key default gen_random_uuid(),email_key text not null,full_name text not null,organization text not null,contact_email text not null,created_at timestamptz not null default now()
 );
